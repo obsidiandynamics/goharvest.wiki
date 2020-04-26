@@ -5,7 +5,7 @@ The software development industry is on a firm course towards a combination of d
 
 One of the notable challenges of this architectural style is maintaining consistency across disparate systems. Used correctly, Kafka's topic-partition model enables *causal consistency* — a trait that most designers of distributed applications have come to rely upon heavily.
 
-> [Causal consistency](https://en.wikipedia.org/wiki/Causal_consistency) captures the potential causal relationships between operations, and guarantees that all processes observe causally-related operations in a common order. In other words, all processes in the system agree on the order of the causally-related operations. They may disagree on the order of operations that are causally unrelated.
+> [Causal consistency](https://en.wikipedia.org/wiki/Causal_consistency) captures the potential causal relationships between operations, and guarantees that all processes observe causally-related operations in a common order. In other words, all processes in the system agree on the order of the causally-related operations. They may disagree on the order of causally unrelated operations.
 
 For this to work, we need to guarantee that all changes to systems of record are followed by a corresponding event on Kafka, on the same partition as all prior related events. And therein lies the snag: the way *most* applications publish events today does not satisfy this guarantee in all cases. Specifically, it is not tolerant of process failures. The updating of master data and the publishing of corresponding events is not an atomic operation, meaning that a midstream failure will leave the system in an inconsistent state.
 
@@ -30,6 +30,8 @@ Having matched an earlier request to its corresponding response message, the fro
 Since the committing of offsets is the last step in the process, a failure at any point leaves the message uncommitted. Kafka will rebalance partitions following a consumer failure, assigning the request partitions to the remaining workers. When the processing resumes, the next worker will process the message from the beginning. This may lead to duplication (and appropriate idempotence controls should be in place), but all side effects will take place eventually.
 
 <img src="https://raw.githubusercontent.com/wiki/obsidiandynamics/goharvest/images/figure-front-door-queue.png" width="100%" alt="Front-Door Queue"/>
+
+<br/>
 
 <table>
   <thead>
@@ -66,6 +68,8 @@ Since the committing of offsets is the last step in the process, a failure at an
 The [transactional outbox](https://microservices.io/patterns/data/transactional-outbox.html) pattern separates the queueing of a message from its publishing, employing the database as a persistent buffer. Updates to entity tables and the enqueuing of the message are performed in a transaction. A downstream outbox harvester aggregates the backlogged messages and publishes them asynchronously. A failure in the harvester may be retried indefinitely — there is no impact to the servicing of the request. This pattern is illustrated below.
 
 <img src="https://raw.githubusercontent.com/wiki/obsidiandynamics/goharvest/images/figure-outbox.png" width="100%" alt="Front-Door Queue"/>
+
+<br/>
 
 <table>
   <thead>
@@ -151,7 +155,7 @@ The main limitation of this approach is that individual changes are not captured
     </tr>
     <tr valign="top">
       <td>May be suitable for legacy applications that might not be easily refactored to use other patterns.</td>
-      <td>Coarse grained change capture — unable to identify discrete changes.</td>
+      <td>Coarse-grained change capture that is unable to identify discrete changes, leading to gaps in historic data.</td>
     </tr>
   </tbody>
 </table>
@@ -159,7 +163,7 @@ The main limitation of this approach is that individual changes are not captured
 # Analysis
 Of the models above, Front-Door Queuing and Entity Scraping are unsuitable for most applications. 
 
-Front-Door Queueing requires significant rework of existing applications and couples request servicing to Kafka, which may have a negative impact on the service uptime rating. While this model is idiomatic to event streaming pipelines, most of Atomic Messaging needs stem from interactive API requests, which have near-real-time servicing requirements. In contrast, event streaming pipelines generally operate under non-real-time constraints.
+Front-Door Queueing requires significant rework of existing applications and couples request servicing to Kafka, which may negatively impact the service uptime rating. While this model is idiomatic to event streaming pipelines, most of Atomic Messaging needs stem from interactive API requests, which have near-real-time servicing requirements. In contrast, event streaming pipelines generally operate under non-real-time constraints.
 
 Scraping of entity tables does not work in all scenarios and requires copious amounts of application-specific code that cannot be easily reused.
 
