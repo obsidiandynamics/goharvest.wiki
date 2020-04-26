@@ -13,6 +13,8 @@ To understand the problem, consider the following diagram.
 
 <img src="https://raw.githubusercontent.com/wiki/obsidiandynamics/goharvest/images/figure-problem-outline.png" width="100%" alt="Problem outline"/>
 
+<br/><br/>
+
 The figure above illustrates a typical web-based application, comprising an API server that makes changes to some underlying persistent datastore and broadcasts corresponding events on Kafka. Presumably, one or more downstream applications consume these events and update their own state projections accordingly, or otherwise react to the published events in some business-meaningful way. Most event-driven applications will have one or more such elements scattered about their implementation.
 
 The challenge here is maintaining the mutual consistency of the state of the database and the message bus in the event of failure. The failure could come in the form of abrupt process termination, or a network partition that prevents one of the two I/O operations to complete successfully. 
@@ -31,7 +33,7 @@ Since the committing of offsets is the last step in the process, a failure at an
 
 <img src="https://raw.githubusercontent.com/wiki/obsidiandynamics/goharvest/images/figure-front-door-queue.png" width="100%" alt="Front-Door Queue"/>
 
-<br/>
+<br/><br/>
 
 <table>
   <thead>
@@ -69,7 +71,7 @@ The [transactional outbox](https://microservices.io/patterns/data/transactional-
 
 <img src="https://raw.githubusercontent.com/wiki/obsidiandynamics/goharvest/images/figure-outbox.png" width="100%" alt="Front-Door Queue"/>
 
-<br/>
+<br/><br/>
 
 <table>
   <thead>
@@ -134,7 +136,7 @@ While it appears straightforward on the surface, there are several challenges in
 
 One of the characteristics of this approach is that it couples the harvester to the CDC schema, making it application-specific. (And thereby, not reusable.) This can be addressed by using an intermediate outbox table, which is subsequently CDC-enabled; in other words, a **hybrid Outbox-CDC model**. The application writes to both an entity table and the outbox in transaction scope as per the traditional Transactional Outbox pattern; the harvester reads from a CDC table or stream (depending on the DBMS). Because CDC sources from the outbox, it can be structured generically, yielding a reusable harvester implementation.
 
-## Scraping Entity Tables
+## Directly Scraping Entity Tables
 Under the models above, the publishing of a message is an explicit action initiated by the application. In other words, the application is aware of the messaging concern and addresses it explicitly (by either publishing directly or via an intermediate outbox).
 
 An alternative approach is where the application is unaware of messaging — it updates its entity tables as it were. Another process scrapes these tables, identifying changes and publishing these as Kafka messages.
@@ -161,7 +163,7 @@ The main limitation of this approach is that individual changes are not captured
 </table>
 
 # Analysis
-Of the models above, Front-Door Queuing and Entity Scraping are unsuitable for most applications. 
+Of the models above, Front-Door Queuing and Direct Entity Scraping are unsuitable for most applications. 
 
 Front-Door Queueing requires significant rework of existing applications and couples request servicing to Kafka, which may negatively impact the service uptime rating. While this model is idiomatic to event streaming pipelines, most of Atomic Messaging needs stem from interactive API requests, which have near-real-time servicing requirements. In contrast, event streaming pipelines generally operate under non-real-time constraints.
 
