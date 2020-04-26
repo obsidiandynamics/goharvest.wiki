@@ -13,7 +13,7 @@ To understand the problem, consider the following diagram.
 
 <img src="https://raw.githubusercontent.com/wiki/obsidiandynamics/goharvest/images/figure-problem-outline.png" width="100%" alt="Problem outline"/>
 
-<br/><br/>
+<br/>
 
 The figure above illustrates a typical web-based application, comprising an API server that makes changes to some underlying persistent datastore and broadcasts corresponding events on Kafka. Presumably, one or more downstream applications consume these events and update their own state projections accordingly, or otherwise react to the published events in some business-meaningful way. Most event-driven applications will have one or more such elements scattered about their implementation.
 
@@ -33,7 +33,7 @@ Since the committing of offsets is the last step in the process, a failure at an
 
 <img src="https://raw.githubusercontent.com/wiki/obsidiandynamics/goharvest/images/figure-front-door-queue.png" width="100%" alt="Front-Door Queue"/>
 
-<br/><br/>
+<br/>
 
 <table>
   <thead>
@@ -71,7 +71,7 @@ The [transactional outbox](https://microservices.io/patterns/data/transactional-
 
 <img src="https://raw.githubusercontent.com/wiki/obsidiandynamics/goharvest/images/figure-outbox.png" width="100%" alt="Front-Door Queue"/>
 
-<br/><br/>
+<br/>
 
 <table>
   <thead>
