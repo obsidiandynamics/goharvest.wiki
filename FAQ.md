@@ -1,4 +1,4 @@
-## Why piggy-back on Kafka for leader election?
+## Q. Why piggy-back on Kafka for leader election?
 The piggy-backing approach using *simplified NELI* is one option. Another approach is the use of an external Group Management Service (GMS) or, more likely, a Distributed Lock Manager (DLM) which is built on top of a GMS specifically for arbitrating leadership among contending processes.
 
 A DLM/GMS, such as Consul, Etcd, Chubby or ZooKeeper, is an appropriate choice in many cases. A point raised by the NELI paper (and the main reason for its existence) is that infrastructure may not be readily available to provide this capability. Further to that point, someone needs to configure and maintain this infrastructure, and ensure its continuous availability — otherwise it becomes a point of failure in itself. This problem is exacerbated in a µ-services architecture, where it is common-practice for services to own their dependencies. Should DLMs be classified as service-specific dependencies, or should they be shared? Either approach has its downsides.
@@ -33,8 +33,27 @@ MP/R deals with this problem by constraining not only the total number of in-fli
 
 In the absence of the per-key scoreboard, this would have to be addressed by changing the normally asynchronous nature of the mark-purge/reset pipeline to behave fully synchronously. This would involve setting `Config.MaxInFlightRecords` to `1`, effectively annulling the MP/R pipeline. The throughput would drop significantly and, crucially, becomes tied to the round-trip latency of a single Kafka write call. The performance would correspondingly drop by several orders of magnitude. By utilising a scoreboard, MP/R maintains high throughput, provided the keys are reasonably distributed. (Conversely, if records are clustered around a small set of unique keys, the throughput will degrade considerably; but this would effect any algorithm that maintains partial order.)
 
+## Q. What's the performance like?
+There are several factors affecting the performance profile:
+
+* The database query throughput and latency;
+* The Kafka publishing throughput and latency; and
+* The distribution of message keys.
+
+Based on extensive benchmarking under a variety of network conditions with appropriate configuration tuning, the performance is in the order of *thousands of records per second*. `goharvest` generally operates in near-real-time, keeping up with the rate of outbox insertion under high load.
+
+The main limitation is the one-at-a-time processing of *unique* record keys, which is essential for maintaining correct order among causally related records. To that point, **the factors affecting MP/R the most are the publishing latency and the distribution of keys**.
+
+In its most basic form, the MP/R algorithm accommodates publishing parallelism for well-distributed records, but is throttled when records are clustered around a small number of unique keys. This is exacerbated by round-trip times (from publishing a message to receiving broker ACKs). 
+
+This is addressed by employing **key-based sharding and concurrent producer clients to maximise throughput**. This enables records to be processed independently, based on causal chains. For example, if two records are unrelated, they may be safely published in parallel. Records will still be throttled for identical keys (this cannot be avoided), but unrelated keys will flow unimpeded. When dealing with high publishing latency, the appropriate response is to increase the value of `Config.Limits.SendConcurrency`. The greater this number, the more producer clients are employed to push unrelated records out in parallel.
+
+In addition, a three-stage pipeline allows for concurrent marking and publishing, whereby a batch of marked records is sent across several producer clients, throttled as necessary, while the next batch is marked in the background. This accounts for slow database connections. To vary the buffering between the marking and sending elements of the pipeline, set the `Config.Limits.SendBuffer` field.
+
+The defaults for both `Config.Limits.SendConcurrency` and `Config.Limits.SendBuffer` are intentionally conservative, to avoid overwhelming Kafka with excessive connections and to prevent a buildup of records in memory. The intention is for these numbers to be wound up, rather than down.
+
 ## Q: Why didn't you use a native Go Kafka library?
-There are two mainstream native Go libraries: Segment.io and Serama. Both have similar limitations that would complicate the harvester implementation:
+The issue isn't so much with whether a library is native of not, but with the implementation itself. There are two mainstream native Go libraries: Segment.io and Serama. Both are relatively new compared to the C/C++ and Java libraries. And both have similar limitations that would significantly complicate the harvester implementation:
 
 1. **No rebalance notifications.** The libraries support group-based assignment of partitions, but do not inform the application when partitions have been assigned or revoked. We piggy-back on Kafka for leader election, which is more difficult (but not impossible) to achieve when the client library is not forwarding partition assignment changes. (See the [NELI](https://github.com/obsidiandynamics/neli) paper on how this can be done in the absence of notifications.)
 2. **Lack of fine-grained delivery reports.** When using the asynchronous API, there is no notification of a successful or failed message delivery — which is needed for the purge/reset operation. The synchronous API can report errors, but only if messages are sent one at a time, which is inefficient, especially over high-latency links. When batching messages, it is not possible to determine which of the messages could not be sent.
