@@ -1,0 +1,1 @@
+![Logo](https://raw.githubusercontent.com/wiki/obsidiandynamics/goharvest/images/goharvest-logo-wide.png)
